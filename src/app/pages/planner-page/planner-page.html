@@ -1,0 +1,212 @@
+<header class="hero">
+  <div class="hero__inner">
+    <div>
+      <p class="eyebrow">Planejador global · Nager.Date</p>
+      <h1>Feriados &amp; Feriadões</h1>
+      <p class="subtitle">
+        Consulte feriados de mais de 100 países, descubra feriados prolongados, veja onde dá para emendar e
+        exporte um resumo para planejar suas viagens.
+      </p>
+    </div>
+
+    <form class="controls" [formGroup]="form" (ngSubmit)="load()" aria-label="Escolher país e ano">
+      <label class="field">
+        <span>Filtrar países</span>
+        <input type="search" placeholder="Ex.: Portugal" [value]="countryFilter()" (input)="onCountryFilter($event)" />
+      </label>
+      <label class="field field--grow">
+        <span>País</span>
+        <select formControlName="country" (change)="load()">
+          @for (c of filteredCountries(); track c.countryCode) {
+            <option [value]="c.countryCode">{{ c.label }} ({{ c.countryCode }})</option>
+          }
+          @if (filteredCountries().length === 0) {
+            <option [value]="selectedCountry()">{{ countryName() }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span>Ano</span>
+        <select formControlName="year" (change)="load()">
+          @for (y of years; track y) {
+            <option [value]="y">{{ y }}</option>
+          }
+        </select>
+      </label>
+    </form>
+    @if (countriesError()) {
+      <p class="inline-error" role="alert">
+        {{ countriesError() }}
+        <button type="button" class="link" (click)="loadCountries()">Tentar novamente</button>
+      </p>
+    }
+  </div>
+</header>
+
+<main class="container">
+  @if (loading()) {
+    <div class="state" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <p>Carregando feriados…</p>
+    </div>
+    <div class="skeleton-grid" aria-hidden="true">
+      @for (i of [1, 2, 3, 4]; track i) {
+        <div class="skeleton"></div>
+      }
+    </div>
+  } @else if (error()) {
+    <div class="state state--error" role="alert">
+      <span class="state__icon" aria-hidden="true">⚠️</span>
+      <h2>Ops! Algo deu errado</h2>
+      <p>{{ error() }}</p>
+      <button type="button" class="primary" (click)="load()">Tentar novamente</button>
+    </div>
+  } @else {
+    <section class="overview">
+      <article class="countdown" aria-labelledby="countdown-title">
+        <p class="eyebrow" id="countdown-title">Próximo feriado</p>
+        @if (countdown(); as c) {
+          <div class="countdown__main">
+            <span class="countdown__days">{{ c.days }}</span>
+            <span class="countdown__unit">{{ c.days === 1 ? 'dia' : 'dias' }}</span>
+          </div>
+          <p class="countdown__label">{{ c.label }}</p>
+          <p class="countdown__holiday">
+            <strong>{{ c.holiday.localName }}</strong><br />
+            {{ formatDateBr(c.holiday.date) }} · {{ c.holiday.weekdayLabel }}
+            @if (c.nextYear) {
+              <span class="tag">{{ c.holiday.date.slice(0, 4) }}</span>
+            }
+          </p>
+        } @else {
+          <p class="countdown__label">Não há próximos feriados para este país e ano.</p>
+        }
+      </article>
+
+      <div class="overview__right">
+        <div class="title-row">
+          <h2>
+            <span aria-hidden="true">{{ countryFlag() }}</span> {{ countryName() }} · {{ selectedYear() }}
+          </h2>
+          <div class="export">
+            <button type="button" class="ghost" (click)="copySummary()" [disabled]="!holidays().length">
+              📋 Copiar resumo
+            </button>
+            <button type="button" class="primary" (click)="downloadSummary()" [disabled]="!holidays().length">
+              ⬇ Baixar .txt
+            </button>
+          </div>
+        </div>
+        @if (exportMessage()) {
+          <p class="export-msg" role="status">{{ exportMessage() }}</p>
+        }
+        <dl class="kpis">
+          <div><dt>Feriados</dt><dd>{{ holidays().length }}</dd></div>
+          <div><dt>Com emenda possível</dt><dd>{{ bridgeCount() }}</dd></div>
+          <div><dt>Regionais</dt><dd>{{ regionalCount() }}</dd></div>
+          <div><dt>Feriadões</dt><dd>{{ longWeekends().length }}</dd></div>
+          <div><dt>Dias em feriadões</dt><dd>{{ longWeekendDays() }}</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    @if (holidays().length === 0) {
+      <div class="state state--empty">
+        <span class="state__icon" aria-hidden="true">🗓️</span>
+        <h2>Nenhum feriado encontrado</h2>
+        <p>Não há feriados cadastrados para {{ countryName() }} em {{ selectedYear() }}. Tente outro ano ou país.</p>
+      </div>
+    } @else {
+      <div class="layout">
+        <section class="panel" aria-labelledby="holidays-title">
+          <header class="panel__header">
+            <h2 id="holidays-title">Calendário de feriados</h2>
+            <button
+              type="button"
+              class="ghost"
+              [class.ghost--active]="showOnlyBridge()"
+              [attr.aria-pressed]="showOnlyBridge()"
+              (click)="toggleBridgeOnly()"
+            >
+              🌉 Só os que dão para emendar ({{ bridgeCount() }})
+            </button>
+          </header>
+
+          @if (months().length === 0) {
+            <p class="muted">Nenhum feriado cai em terça ou quinta neste ano.</p>
+          }
+
+          @for (group of months(); track group.month) {
+            <div class="month">
+              <h3>{{ group.label }}</h3>
+              <ul class="holiday-list">
+                @for (h of group.holidays; track h.date + h.localName) {
+                  <li class="holiday" [class.holiday--bridge]="h.bridgeSuggestion" [class.holiday--past]="h.date < todayIso">
+                    <div class="holiday__date">
+                      <span class="holiday__day">{{ h.date.slice(8, 10) }}</span>
+                      <span class="holiday__weekday">{{ h.weekdayLabel.slice(0, 3) }}</span>
+                    </div>
+                    <div class="holiday__body">
+                      <p class="holiday__name">{{ h.localName }}</p>
+                      @if (h.name !== h.localName) {
+                        <p class="holiday__intl">{{ h.name }}</p>
+                      }
+                      <p class="holiday__tags">
+                        @for (t of h.typeLabels; track t) {
+                          <span class="tag">{{ t }}</span>
+                        }
+                        @if (!h.global) {
+                          <span class="tag tag--regional">Regional: {{ h.counties.join(', ') }}</span>
+                        }
+                        @if (h.bridgeSuggestion) {
+                          <span class="tag tag--bridge">🌉 {{ h.bridgeSuggestion }}</span>
+                        }
+                      </p>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+
+        <aside class="panel" aria-labelledby="lw-title">
+          <header class="panel__header">
+            <h2 id="lw-title">Feriados prolongados</h2>
+          </header>
+          @if (longWeekends().length === 0) {
+            <p class="muted">Nenhum feriado prolongado encontrado para este país e ano.</p>
+          } @else {
+            <ul class="lw-list">
+              @for (w of longWeekends(); track w.startDate + w.endDate) {
+                <li class="lw" [class.lw--past]="w.isPast" [class.lw--bridge]="w.needBridgeDay">
+                  <div class="lw__top">
+                    <strong>{{ w.label }}</strong>
+                    <span class="lw__count">{{ w.dayCount }} dias</span>
+                  </div>
+                  @if (w.needBridgeDay) {
+                    <p class="lw__bridge">
+                      🌉 Precisa emendar:
+                      @for (d of w.bridgeDays; track d; let last = $last) {
+                        {{ formatDateBr(d) }}{{ last ? '' : ', ' }}
+                      }
+                    </p>
+                  } @else {
+                    <p class="lw__ok">✓ Feriadão sem precisar emendar</p>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </aside>
+      </div>
+    }
+  }
+</main>
+
+<footer class="footer">
+  <p>
+    Dados:
+    <a href="https://date.nager.at" target="_blank" rel="noopener">Nager.Date Public Holiday API</a> · Sem chave de API.
+  </p>
+</footer>
